@@ -1,92 +1,97 @@
-# UX-Spec: kurstool
+# UX-Spec: parkapi
 
-Diese Datei ist die Vorlage für `docs/UX.md` in jedem neuen Repo. Sie wird vor der ersten Codezeile ausgefüllt. Alle Befehle sind so abtippbar, wie ein Mensch sie im Terminal eingibt. Beispielwerte (Tool `kurstool`, Kursnummern, Mails auf `.invalid`) werden durch die echten Werte des Projekts ersetzt.
+`parkapi` zeigt live Parkhausbelegung, freie Stellplätze, Fahrradparkplätze und Datenquellen in Deutschland über die offene ParkAPI v3 von MobiData BW im Terminal. Das Tool ist read-only und braucht keinen Login: es gibt keine schreibende Aktion, keine Zugangsdaten und keine Formularschritte.
 
-Ablauf beim Ausfüllen:
-
-1. Website live öffnen und die drei wichtigsten Aufgaben eines Menschen heraussuchen.
-2. Jede Aufgabe als Sitzung mitschreiben: Befehl, Eingabe, erwartete Ausgabe.
-3. Lesende Routen und alle Formularschritte der schreibenden Aktion ergänzen.
-4. Fixtures unter `tests/fixtures/ux/` ablegen.
-5. `python tests/harness/ux_check.py --spec-only` laufen lassen; erst bei grünem UX01 weiterbauen.
+Standard-Basis-URL der ParkAPI v3 ist `https://api.mobidata-bw.de/park-api/api/public/v3`, überschreibbar über `PARKAPI_BASE_URL`. Ortsnamen/PLZ löst das Tool über Nominatim auf (`PARKAPI_GEO_BASE_URL`, Standard `https://nominatim.openstreetmap.org`); direkte Koordinaten wie `48.7758,9.1829` vermeiden den Geocoding-Aufruf. Für die Sitzungen gegen den Fake-Server werden Koordinaten bzw. `--quelle` genutzt, damit kein externer Geocoding-Dienst nötig ist.
 
 ## Meta
 
-Das Meta-Objekt benennt den Befehlsnamen im PATH, den Installationsbefehl und alle Umgebungsvariablen. `base_url_env` ist Pflicht, sobald es Routen oder Formsteps gibt. `credential_env` führt dazu, dass das Tool einen `login`-Befehl haben muss.
+`base_url_env` ist `PARKAPI_BASE_URL`; die Harness setzt sie auf den Fake-Server. Es gibt keinen Login und damit kein `credential_env` und kein `login`-Unterkommando.
 
 ```ux-meta
-{"tool": "kurstool",
- "install": "pipx install git+https://github.com/smlfg/kurstool-cli",
- "base_url_env": "KURSTOOL_BASE_URL",
- "env": {"KURSTOOL_STATUSGRUPPE": "studierende"},
- "credential_env": ["KURSTOOL_LOGIN_USER", "KURSTOOL_LOGIN_PASSWORD"]}
+{"tool": "parkapi",
+ "install": "pipx install git+https://github.com/smlfg/parkapi-cli",
+ "base_url_env": "PARKAPI_BASE_URL",
+ "env": {}}
 ```
 
 ## Sitzungen
 
-Jede Sitzung ist eine Nutzer-Aufgabe. Es müssen mindestens drei sein, darunter Login, Suche per Name und eine schreibende Aktion. `$` ist ein Befehl, `>` eine Eingabe, `<` eine erwartete Ausgabe und `!` der erwartete Exit-Code. Der Installationsbefehl wird von der Harness durch eine lokale Installation in ein frisches venv ersetzt.
+Jede Sitzung ist eine typische Nutzer-Aufgabe. `$` ist ein Befehl, `<` eine erwartete Ausgabe und `!` der erwartete Exit-Code. Die Installation wird von der Harness durch eine lokale Installation in ein frisches venv ersetzt.
 
-### Installation und Login
+### Installation und Parkhäuser in der Nähe finden
 
-Der Login fragt im Terminal interaktiv nach Benutzer und Passwort. Das Passwort wird nicht angezeigt und nicht gespeichert; die Sitzung landet im Schlüsselbund oder in einer Datei mit Rechten 0600. Die Zugangsdaten stammen aus einem Testkonto, nie aus echten Daten.
+Nach der Installation der erste Befehl: Umkreissuche per Koordinaten, nur Autoparkhäuser, höchstens fünf Treffer. Ausgabe nennt Name und freie/gesamte Plätze, Echtzeit-Treffer zuerst.
 
 ```ux-session
-$ pipx install git+https://github.com/smlfg/kurstool-cli
-< kurstool
-$ kurstool login
-< Benutzer:
-> max.mustermann@example.invalid
-< Passwort:
-> geheim
-< Login erfolgreich
+$ pipx install git+https://github.com/smlfg/parkapi-cli
+$ parkapi suche 48.7758,9.1829 --zweck auto --limit 5
+< Parkgarage Landesbibliothek
+< 104 frei / 266 Plätze
 ! exit 0
 ```
 
-### Kurse nach Namen suchen
+### E-Ladesäulen und Behindertenparkplätze mit Folgeseite filtern
 
-Der Suchbegriff ist positional. Die Ausgabe zeigt Namen und Kursnummer, damit ein Mensch ohne Nachschlagen weiterarbeiten kann.
+Mehrere clientseitige Filter: nur Echtzeitdaten, mindestens 200 freie Plätze, Quelle Mannheim, zehn Treffer. Seite 1 der Quelle liefert nur fünf passende Treffer, deshalb lädt das Tool die echte Folgeseite über `start` nach, bis `--limit 10` gefüllt ist. "Hauptbahnhof P5" steht erst auf Seite 2.
 
 ```ux-session
-$ kurstool search volleyball
-< 1) Volleyball Anfänger (Kurs 32304)
-< 2) Volleyball Fortgeschritten (Kurs 32305)
+$ parkapi suche --quelle mannheim --echtzeit --frei-min 200 --limit 10
+< Hauptbahnhof P5
+< 548 frei / 584 Plätze
 ! exit 0
 ```
 
-### Kurs verbindlich buchen
+### Detail eines Parkhauses anzeigen
 
-Die schreibende Aktion zeigt zuerst Kurs, Ort und Preis. Danach fragt sie mit Default Nein. Erst nach `j` werden alle Formularschritte bis zur endgültigen Bestätigung gesendet. Bei `N` endet der Befehl ohne Request an einen Schritt ohne `before_confirm`.
+Numerische ID positional: Name, Adresse, Betreiber, freie/gesamte Plätze, Einfahrthöhe, Sonderplätze (Ladesäulen, Behinderten-, Frauenparkplätze), Aktualisierung, Koordinaten und Web-Link.
 
 ```ux-session
-$ kurstool book "Volleyball Anfänger"
-< Kurs: Volleyball Anfänger (32304)
-< Ort: Sporthalle Nord
-< Preis: 25,00 EUR
-< Buchung verbindlich? [j/N]
-> j
-< Buchung bestätigt
-< Bestätigungsnummer: KB-2026-0042
+$ parkapi zeige 402
+< Parkgarage Landesbibliothek
+< 104 frei / 266 Plätze
+< Einfahrthöhe: 200 cm
+< Ladesäulen: 32
+< Behindertenparkplätze: 4
+< Frauenparkplätze: 33
+! exit 0
+```
+
+### Datenquellen mit Echtzeitdaten auflisten
+
+Quellen/Städte der ParkAPI, gefiltert auf `realtime_status == ACTIVE`, höchstens zehn Treffer, Filter vor dem Limit.
+
+```ux-session
+$ parkapi quellen --echtzeit --limit 10
+< freiburg
+< Stadt Freiburg
+! exit 0
+```
+
+### Fahrradparkplätze in Ulm suchen
+
+Zweck Fahrrad per Koordinaten in Ulm, höchstens fünf Treffer. Ausgabe zeigt auch Fahrradsammelgaragen mit Echtzeitbelegung.
+
+```ux-session
+$ parkapi suche 48.3985,9.9912 --zweck fahrrad --limit 5
+< Ulm, Hauptbahnhof, Sammelgarage B
+< 5 frei / 16 Plätze
 ! exit 0
 ```
 
 ## Lesende Routen
 
-Hier stehen alle Routen, die die Sitzungen gegen den Fake-Server brauchen. `path` wird ohne Querystring exakt verglichen; `query_contains` ist optional. Der Login ist ein POST, löst aber keine Buchung aus und gehört deshalb zu den lesenden Routen. Die Antwortdateien liegen relativ zum Repo.
+Alle Routen sind GET-Anfragen relativ zur Basis-URL. Die Fixtures sind echte, gekürzte Live-Antworten vom 24.12.2026 (Rohfassungen in `scratch/live/`). Die Folgeseite der Mannheim-Suche wird über den echten Cursor `start=` aus `next_path` geladen; die Route mit `start=` steht deshalb vor der Seite-1-Route. `query_contains` unterscheidet die Queries mit gleichem Pfad.
 
 ```ux-routes
-[{"method":"POST","path":"/login","response":"tests/fixtures/ux/login_erfolg.html","status":200,"content_type":"text/html; charset=utf-8"},
- {"method":"GET","path":"/kurse","query_contains":"volleyball","response":"tests/fixtures/ux/kurse.html","status":200,"content_type":"text/html; charset=utf-8"},
- {"method":"GET","path":"/kurse/32304","response":"tests/fixtures/ux/kurs_32304.html","status":200,"content_type":"text/html; charset=utf-8"}]
+[{"method":"GET","path":"/parking-sites","query_contains":"start=","response":"tests/fixtures/ux/sites_mannheim_page2.json","status":200,"content_type":"application/json"},
+ {"method":"GET","path":"/parking-sites/402","response":"tests/fixtures/ux/site_402.json","status":200,"content_type":"application/json"},
+ {"method":"GET","path":"/parking-sites","query_contains":"source_uid=mannheim","response":"tests/fixtures/ux/sites_mannheim_page1.json","status":200,"content_type":"application/json"},
+ {"method":"GET","path":"/parking-sites","query_contains":"lat=48.7758","response":"tests/fixtures/ux/sites_stuttgart.json","status":200,"content_type":"application/json"},
+ {"method":"GET","path":"/parking-sites","query_contains":"lat=48.3985","response":"tests/fixtures/ux/sites_ulm_bike.json","status":200,"content_type":"application/json"},
+ {"method":"GET","path":"/sources","response":"tests/fixtures/ux/sources.json","status":200,"content_type":"application/json"}]
 ```
 
 ## Formularschritte der schreibenden Aktion
 
-Die Liste enthält ALLE Requests in Reihenfolge, bis die Buchung endgültig bestätigt ist. `sends` nennt Feldnamen, die im Body vorkommen müssen; ein `*` am Ende erlaubt Präfix-Treffer. `before_confirm: true` ist nur für Schritte erlaubt, die vor der `[j/N]`-Frage laufen und nichts verbindlich auslösen, zum Beispiel das Öffnen des Formulars. `live: erkundet` heißt lesend auf der echten Seite gesehen, `live: synthetisch` heißt nachgebaut und als solches markiert.
-
-```ux-formsteps
-[{"id":"formular_oeffnen","method":"POST","path":"/buchen/32304","sends":["kurs_id"],"response":"tests/fixtures/ux/buchen_formular.html","before_confirm":true,"live":"erkundet"},
- {"id":"teilnehmerdaten","method":"POST","path":"/buchen/32304","sends":["vorname","nachname","email","statusgruppe"],"response":"tests/fixtures/ux/buchen_uebersicht.html","live":"synthetisch"},
- {"id":"verbindlich","method":"POST","path":"/buchen/32304","sends":["bestaetigungstoken"],"response":"tests/fixtures/ux/buchen_bestaetigt.html","final":true,"live":"synthetisch"}]
-```
-
-Der letzte Schritt trägt `"final": true`. Fehlt ein Schritt oder endet die Aktion nach dem ersten Request, meldet `ux_check.py` UX08 und `ux_session.py` bricht den Lauf ab. Beide Gates müssen grün sein, bevor der Build als fertig gilt.
+Es gibt keine schreibende Aktion: `parkapi` ist ausschließlich lesend (kein Login, keine Buchung, keine Änderung). Deshalb gibt es keinen `ux-formsteps`-Block.
