@@ -34,7 +34,9 @@ def test_ux_session(session, tmp_path):
         for command in tool_commands:
             argv = shlex.split(command)
             assert argv[0] == SPEC.meta["tool"], f"Unerwarteter Befehl: {command!r}"
-            result = run_tool(argv[1:], server.base_url, tmp_path)
+            result = run_tool(
+                argv[1:], server.base_url, tmp_path, use_pty=True
+            )
             combined += result.stdout + result.stderr
             assert result.returncode == expected_exit, (
                 f"`{command}` endete mit Exit {result.returncode}, erwartet {expected_exit}\n"
