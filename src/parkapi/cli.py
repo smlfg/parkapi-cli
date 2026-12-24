@@ -7,7 +7,7 @@ from typing import Any
 
 from . import __version__
 from .client import ParkapiClient
-from .commands import run_suche, run_zeige
+from .commands import run_quellen, run_suche, run_zeige
 from .errors import ParkapiError, UsageError
 
 _DEFAULT_NEXT = (
@@ -160,6 +160,26 @@ def build_parser() -> _ArgumentParser:
     zeige.add_argument("id_oder_name", metavar="ID_ODER_NAME")
     _add_json_option(zeige)
 
+    quellen = subparsers.add_parser(
+        "quellen",
+        help="ParkAPI-Datenquellen und Städte auflisten",
+        description="Listet Datenquellen der ParkAPI.",
+    )
+    quellen.add_argument(
+        "suchbegriff", nargs="?", metavar="SUCHBEGRIFF", help="Filter in UID oder Name"
+    )
+    quellen.add_argument(
+        "--echtzeit", action="store_true", help="nur Quellen mit aktiven Echtzeitdaten"
+    )
+    quellen.add_argument(
+        "--limit",
+        type=_int_type(1, "--limit"),
+        default=20,
+        metavar="N",
+        help="maximale Trefferzahl (Default: 20)",
+    )
+    _add_json_option(quellen)
+
     return parser
 
 
@@ -201,6 +221,8 @@ def main(argv: list[str] | None = None) -> int:
                 payload, lines = run_suche(args, client)
             elif args.command == "zeige":
                 payload, lines = run_zeige(args, client)
+            elif args.command == "quellen":
+                payload, lines = run_quellen(args, client)
             else:  # pragma: no cover - argparse verhindert unbekannte Befehle
                 raise UsageError(
                     f"Unbekannter Befehl: {args.command!r}.",

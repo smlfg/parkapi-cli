@@ -200,3 +200,25 @@ def run_zeige(args: Any, client: ParkapiClient) -> tuple[dict[str, Any], list[st
     lines = format_detail_lines(item)
     payload = {"befehl": "zeige", "item": item}
     return payload, lines
+
+
+def run_quellen(args: Any, client: ParkapiClient) -> tuple[dict[str, Any], list[str]]:
+    items = client.fetch_sources()
+    selected: list[dict[str, Any]] = []
+    for item in items:
+        if args.echtzeit and item.get("realtime_status") != "ACTIVE":
+            continue
+        if not source_matches(args.suchbegriff, item):
+            continue
+        if len(selected) >= args.limit:
+            break
+        selected.append(item)
+    lines: list[str] = []
+    if not selected:
+        lines.append("Keine Quellen gefunden.")
+    else:
+        for item in selected:
+            lines.append(str(item.get("uid") or "unbekannt"))
+            lines.append(str(item.get("name") or "unbekannt"))
+    payload = {"befehl": "quellen", "anzahl": len(selected), "items": selected}
+    return payload, lines
