@@ -265,6 +265,12 @@ def _yes_no(value: Any) -> str:
     return "ja" if value else "nein"
 
 
+def _threshold_label(value: Any) -> str:
+    if value is None:
+        return "nicht gesetzt"
+    return "ja" if value else "nein"
+
+
 def _describe_changes(
     previous: dict[str, Any], current: dict[str, Any]
 ) -> list[str]:
@@ -287,8 +293,8 @@ def _describe_changes(
         )
     if previous.get("below_threshold") != current.get("below_threshold"):
         changes.append(
-            f"Schwellenstatus: {_yes_no(previous.get('below_threshold'))} -> "
-            f"{_yes_no(current.get('below_threshold'))}"
+            f"Schwellenstatus: {_threshold_label(previous.get('below_threshold'))} -> "
+            f"{_threshold_label(current.get('below_threshold'))}"
         )
     return changes
 

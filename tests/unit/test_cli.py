@@ -101,3 +101,16 @@ def test_watch_signature_ignores_volatile_timestamps():
     changes = _describe_changes(sig_first, changed)
     assert any("Freie Plätze" in line for line in changes)
     assert any("Schwellenstatus" in line for line in changes)
+
+
+def test_describe_threshold_transition_from_unset_to_false():
+    previous = {
+        "id": 402,
+        "opening_status": "UNKNOWN",
+        "has_realtime_data": True,
+        "realtime_free_capacity": 184,
+        "below_threshold": None,
+    }
+    current = dict(previous, below_threshold=False)
+    changes = _describe_changes(previous, current)
+    assert changes == ["Schwellenstatus: nicht gesetzt -> nein"]
