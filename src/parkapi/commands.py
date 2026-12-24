@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .client import PAGE_LIMIT, ParkapiClient
-from .errors import NotFoundError, UsageError
+from .client import PAGE_LIMIT, ParkapiClient, validate_site_detail
+from .errors import AmbiguousError, NotFoundError, SourceError, UsageError
 from .parsing import (
     format_detail_lines,
     format_free_line,
@@ -155,4 +155,48 @@ def run_suche(args: Any, client: ParkapiClient) -> tuple[dict[str, Any], list[st
             lines.append(str(item.get("name") or "unbekannt"))
             lines.append(format_free_line(item))
     payload = {"befehl": "suche", "anzahl": len(limited), "items": limited}
+    return payload, lines
+
+
+def resolve_site(client: ParkapiClient, identifier: str) -> dict[str, Any]:
+    text = str(identifier).strip()
+    if not text:
+        raise UsageError(
+            "Standort-ID oder Name fehlt.",
+            next_step="Nächster Schritt: z. B. `parkapi zeige 402` oder `parkapi zeige Landesbibliothek` ausführen.",
+        )
+    if is_numeric_id(text):
+        return client.get_site(int(text))
+    matches = client.fetch_name_matches(text)
+    if not matches:
+        raise NotFoundError(
+            f"Kein Standort für {text!r} gefunden.",
+            next_step=(
+                f"Nächster Schritt: `parkapi suche {text}` ausführen oder eine "
+                "andere Schreibweise bzw. Standort-ID versuchen."
+            ),
+        )
+    if len(matches) == 1:
+        match = matches[0]
+        if match.get("id") is not None:
+            return client.get_site(match["id"])
+        return validate_site_detail(match, "Standort")
+    candidates = [
+        {"id": item.get("id"), "name": item.get("name")}
+        for item in matches[:20]
+    ]
+    rows = [f"Mehrere Standorte passen zu {text!r}:"]
+    for index, candidate in enumerate(candidates, start=1):
+        rows.append(f"{index}. {candidate['name']} (ID {candidate['id']})")
+    raise AmbiguousError(
+        "\n".join(rows),
+        candidates=candidates,
+        next_step="Nächster Schritt: `parkapi zeige <ID>` mit einer der genannten IDs ausführen.",
+    )
+
+
+def run_zeige(args: Any, client: ParkapiClient) -> tuple[dict[str, Any], list[str]]:
+    item = resolve_site(client, args.id_oder_name)
+    lines = format_detail_lines(item)
+    payload = {"befehl": "zeige", "item": item}
     return payload, lines

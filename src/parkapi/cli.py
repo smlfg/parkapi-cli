@@ -7,7 +7,7 @@ from typing import Any
 
 from . import __version__
 from .client import ParkapiClient
-from .commands import run_suche
+from .commands import run_suche, run_zeige
 from .errors import ParkapiError, UsageError
 
 _DEFAULT_NEXT = (
@@ -152,6 +152,14 @@ def build_parser() -> _ArgumentParser:
     )
     _add_json_option(suche)
 
+    zeige = subparsers.add_parser(
+        "zeige",
+        help="Details eines Parkhauses anzeigen",
+        description="Zeigt Details eines Standorts per ID oder Name.",
+    )
+    zeige.add_argument("id_oder_name", metavar="ID_ODER_NAME")
+    _add_json_option(zeige)
+
     return parser
 
 
@@ -191,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         with ParkapiClient() as client:
             if args.command == "suche":
                 payload, lines = run_suche(args, client)
+            elif args.command == "zeige":
+                payload, lines = run_zeige(args, client)
             else:  # pragma: no cover - argparse verhindert unbekannte Befehle
                 raise UsageError(
                     f"Unbekannter Befehl: {args.command!r}.",
