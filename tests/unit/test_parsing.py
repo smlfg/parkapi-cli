@@ -140,8 +140,10 @@ def test_format_timestamp_handles_missing_and_invalid():
     assert format_timestamp("kein-datum") == "unbekannt"
 
 
-def test_name_query_variants_cover_case():
+def test_name_query_variants_cover_case_and_umlauts():
     assert "Parkgarage Landesbibliothek" in name_query_variants(
         "parkgarage landesbibliothek"
     )
     assert "Landesbibliothek" in name_query_variants("LANDESBIBLIOTHEK")
+    assert "Bülow Carre" in name_query_variants("Buelow Carre")
+    assert "Muenchener Freiheit" in name_query_variants("Münchener Freiheit")

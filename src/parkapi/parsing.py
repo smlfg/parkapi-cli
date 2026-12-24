@@ -58,13 +58,36 @@ def _title_case(text: str) -> str:
     return text.title()
 
 
+def _restore_umlauts(text: str) -> str:
+    mapping = {"ae": "ä", "oe": "ö", "ue": "ü", "ss": "ß"}
+
+    def replace(match: re.Match[str]) -> str:
+        token = match.group(0)
+        target = mapping[token.lower()]
+        return target.upper() if token[0].isupper() else target
+
+    return re.sub(r"ae|oe|ue|ss", replace, text, flags=re.IGNORECASE)
+
+
+def _ascii_translit(text: str) -> str:
+    translated = text.translate(_UMLAUT_MAP)
+    decomposed = unicodedata.normalize("NFKD", translated)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
 def name_query_variants(term: str) -> list[str]:
     raw = str(term).strip()
     if not raw:
         return []
+    restored = _restore_umlauts(raw)
+    ascii_text = _ascii_translit(raw)
     candidates = [
         raw,
         _title_case(raw),
+        restored,
+        _title_case(restored),
+        ascii_text,
+        _title_case(ascii_text),
         raw.lower(),
         raw.upper(),
     ]

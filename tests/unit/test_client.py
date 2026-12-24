@@ -80,9 +80,10 @@ def test_configured_base_url_validation(monkeypatch):
         configured_base_url("PARKAPI_BASE_URL", "https://default.invalid")
 
 
-def test_fetch_name_matches_retries_case_variants():
+def test_fetch_name_matches_retries_case_and_umlaut_variants():
     sites = [
         {"id": 402, "name": "Parkgarage Landesbibliothek"},
+        {"id": 41787, "name": "Bülow Carre"},
     ]
     calls: list[str] = []
 
@@ -103,6 +104,9 @@ def test_fetch_name_matches_retries_case_variants():
         assert [
             item["id"] for item in client.fetch_name_matches("parkgarage landesbibliothek")
         ] == [402]
+        assert [item["id"] for item in client.fetch_name_matches("Buelow Carre")] == [
+            41787
+        ]
     finally:
         client.close()
     assert calls
