@@ -7,7 +7,7 @@ from typing import Any
 
 from . import __version__
 from .client import ParkapiClient
-from .commands import run_quellen, run_suche, run_zeige
+from .commands import run_quellen, run_suche, run_watch, run_zeige
 from .errors import ParkapiError, UsageError
 
 _DEFAULT_NEXT = (
@@ -180,6 +180,28 @@ def build_parser() -> _ArgumentParser:
     )
     _add_json_option(quellen)
 
+    watch = subparsers.add_parser(
+        "watch",
+        help="Änderungen an freien Plätzen, Status oder Schwelle prüfen",
+        description=(
+            "Einmaliger Prüfaufruf mit Zustandsdatei; zum Überwachen per "
+            "Cron/Timer wiederholt aufrufen."
+        ),
+    )
+    watch.add_argument("id_oder_name", metavar="ID_ODER_NAME")
+    watch.add_argument(
+        "--unter",
+        type=_int_type(0, "--unter"),
+        default=None,
+        metavar="N",
+        help="meldet, wenn weniger als N Plätze frei sind",
+    )
+    watch.add_argument("--state", metavar="PFAD", help="Pfad zur Zustandsdatei")
+    watch.add_argument(
+        "--reset", action="store_true", help="vorhandenen Zustand dieses Standorts ersetzen"
+    )
+    _add_json_option(watch)
+
     return parser
 
 
@@ -223,6 +245,8 @@ def main(argv: list[str] | None = None) -> int:
                 payload, lines = run_zeige(args, client)
             elif args.command == "quellen":
                 payload, lines = run_quellen(args, client)
+            elif args.command == "watch":
+                payload, lines = run_watch(args, client)
             else:  # pragma: no cover - argparse verhindert unbekannte Befehle
                 raise UsageError(
                     f"Unbekannter Befehl: {args.command!r}.",

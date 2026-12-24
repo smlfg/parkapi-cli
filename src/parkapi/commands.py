@@ -16,6 +16,7 @@ from .parsing import (
     sort_sites,
     source_matches,
 )
+from .state import read_state, resolve_state_path, write_state
 
 
 def _site_predicate(
@@ -221,4 +222,123 @@ def run_quellen(args: Any, client: ParkapiClient) -> tuple[dict[str, Any], list[
             lines.append(str(item.get("uid") or "unbekannt"))
             lines.append(str(item.get("name") or "unbekannt"))
     payload = {"befehl": "quellen", "anzahl": len(selected), "items": selected}
+    return payload, lines
+
+
+def _clean_free(value: Any) -> int | float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str):
+        try:
+            number = float(value)
+        except ValueError:
+            return None
+        return int(number) if number.is_integer() else number
+    return None
+
+
+def build_signature(item: dict[str, Any], unter: int | None) -> dict[str, Any]:
+    free = _clean_free(item.get("realtime_free_capacity"))
+    below: bool | None = None
+    if unter is not None:
+        below = free is not None and free < unter
+    return {
+        "id": item.get("id"),
+        "opening_status": item.get("realtime_opening_status") or "UNKNOWN",
+        "has_realtime_data": bool(item.get("has_realtime_data") is True),
+        "realtime_free_capacity": free,
+        "below_threshold": below,
+    }
+
+
+def _yes_no(value: Any) -> str:
+    return "ja" if value else "nein"
+
+
+def _describe_changes(
+    previous: dict[str, Any], current: dict[str, Any]
+) -> list[str]:
+    changes: list[str] = []
+    if previous.get("opening_status") != current.get("opening_status"):
+        changes.append(
+            f"Öffnungsstatus: {previous.get('opening_status')} -> "
+            f"{current.get('opening_status')}"
+        )
+    if previous.get("has_realtime_data") != current.get("has_realtime_data"):
+        changes.append(
+            f"Echtzeitdaten: {_yes_no(previous.get('has_realtime_data'))} -> "
+            f"{_yes_no(current.get('has_realtime_data'))}"
+        )
+    old_free = previous.get("realtime_free_capacity")
+    new_free = current.get("realtime_free_capacity")
+    if old_free != new_free:
+        changes.append(
+            f"Freie Plätze: {format_number(old_free)} -> {format_number(new_free)}"
+        )
+    if previous.get("below_threshold") != current.get("below_threshold"):
+        changes.append(
+            f"Schwellenstatus: {_yes_no(previous.get('below_threshold'))} -> "
+            f"{_yes_no(current.get('below_threshold'))}"
+        )
+    return changes
+
+
+def run_watch(args: Any, client: ParkapiClient) -> tuple[dict[str, Any], list[str]]:
+    item = resolve_site(client, args.id_oder_name)
+    site_id = item.get("id")
+    name = str(item.get("name") or "unbekannt")
+    signature = build_signature(item, args.unter)
+    state_path = resolve_state_path(args.state)
+
+    if args.reset:
+        try:
+            state = read_state(state_path)
+        except SourceError:
+            state = {"version": 1, "sites": {}}
+    else:
+        state = read_state(state_path)
+
+    sites = state["sites"]
+    key = str(site_id)
+    previous = sites.get(key)
+    if previous is not None and not isinstance(previous, dict):
+        raise SourceError(
+            f"Zustandsdatei {state_path} enthält einen beschädigten Eintrag für ID {site_id}.",
+            next_step="Nächster Schritt: `--reset` verwenden oder die Datei löschen.",
+        )
+
+    lines: list[str] = []
+    changes: list[str] = []
+    if args.reset or previous is None:
+        changed = False
+        sites[key] = signature
+        write_state(state_path, state)
+        lines.append(f"Watch initialisiert: {name} (ID {site_id})")
+    else:
+        changes = _describe_changes(previous, signature)
+        changed = bool(changes)
+        if changed:
+            sites[key] = signature
+            write_state(state_path, state)
+            lines.append(f"Änderung bei {name} (ID {site_id}):")
+            lines.extend(changes)
+        else:
+            lines.append(f"Keine Änderungen für {name} (ID {site_id}).")
+
+    if args.unter is not None and signature.get("below_threshold") is True:
+        free = signature.get("realtime_free_capacity")
+        lines.append(
+            f"Schwelle unterschritten: {format_number(free)} < {args.unter}"
+        )
+
+    payload = {
+        "befehl": "watch",
+        "id": site_id,
+        "name": name,
+        "changed": changed,
+        "changes": changes,
+        "signatur": signature,
+    }
     return payload, lines
