@@ -31,7 +31,7 @@ $ parkapi suche 48.7758,9.1829 --zweck auto --limit 5
 ! exit 0
 ```
 
-### E-Ladesäulen und Behindertenparkplätze mit Folgeseite filtern
+### Mit Echtzeit und Mindestplätzen die Folgeseite nachladen
 
 Mehrere clientseitige Filter: nur Echtzeitdaten, mindestens 200 freie Plätze, Quelle Mannheim, zehn Treffer. Seite 1 der Quelle liefert nur fünf passende Treffer, deshalb lädt das Tool die echte Folgeseite über `start` nach, bis `--limit 10` gefüllt ist. "Hauptbahnhof P5" steht erst auf Seite 2.
 
