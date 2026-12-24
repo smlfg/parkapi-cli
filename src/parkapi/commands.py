@@ -11,6 +11,7 @@ from .parsing import (
     is_numeric_id,
     looks_like_parking_name,
     name_matches,
+    name_query_variants,
     parse_coordinates,
     site_matches,
     sort_sites,
@@ -70,13 +71,15 @@ def _name_search(
     source_uid: str | None = None,
     strict_empty: bool = False,
 ) -> list[dict[str, Any]]:
-    params: dict[str, Any] = {"name": term, "limit": PAGE_LIMIT}
-    if source_uid is not None:
-        params["source_uid"] = source_uid
-    matches = client.collect_sites(
-        params, None, _site_predicate(args, name_filter=term)
-    )
-    if not matches and strict_empty:
+    predicate = _site_predicate(args, name_filter=term)
+    for query in name_query_variants(term):
+        params: dict[str, Any] = {"name": query, "limit": PAGE_LIMIT}
+        if source_uid is not None:
+            params["source_uid"] = source_uid
+        matches = client.collect_sites(params, None, predicate)
+        if matches:
+            return matches
+    if strict_empty:
         raise NotFoundError(
             f"Kein Ort oder Parkplatz für {term!r} gefunden.",
             next_step=(
@@ -84,7 +87,7 @@ def _name_search(
                 "mit PLZ bzw. Koordinaten versuchen."
             ),
         )
-    return matches
+    return []
 
 
 def run_suche(args: Any, client: ParkapiClient) -> tuple[dict[str, Any], list[str]]:
@@ -94,11 +97,16 @@ def run_suche(args: Any, client: ParkapiClient) -> tuple[dict[str, Any], list[st
     reference: tuple[float, float] | None = None
 
     if source_uid:
-        params: dict[str, Any] = {"source_uid": source_uid, "limit": PAGE_LIMIT}
         if term:
-            params["name"] = term
-            predicate = _site_predicate(args, name_filter=term)
-        items = client.collect_sites(params, None, predicate)
+            items = _name_search(
+                client, term, args, source_uid=source_uid, strict_empty=False
+            )
+        else:
+            params: dict[str, Any] = {
+                "source_uid": source_uid,
+                "limit": PAGE_LIMIT,
+            }
+            items = client.collect_sites(params, None, predicate)
     else:
         if not term:
             raise UsageError(

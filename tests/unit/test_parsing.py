@@ -11,6 +11,7 @@ from parkapi.parsing import (
     format_free_line,
     format_timestamp,
     name_matches,
+    name_query_variants,
     normalize_text,
     parse_coordinates,
     site_matches,
@@ -137,3 +138,10 @@ def test_format_timestamp_handles_missing_and_invalid():
     assert format_timestamp("2026-12-24T08:31:35Z") == "24.12.2026 09:31:35"
     assert format_timestamp(None) == "unbekannt"
     assert format_timestamp("kein-datum") == "unbekannt"
+
+
+def test_name_query_variants_cover_case():
+    assert "Parkgarage Landesbibliothek" in name_query_variants(
+        "parkgarage landesbibliothek"
+    )
+    assert "Landesbibliothek" in name_query_variants("LANDESBIBLIOTHEK")

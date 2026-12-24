@@ -54,6 +54,31 @@ def normalize_text(value: Any) -> str:
     return " ".join(text.split())
 
 
+def _title_case(text: str) -> str:
+    return text.title()
+
+
+def name_query_variants(term: str) -> list[str]:
+    raw = str(term).strip()
+    if not raw:
+        return []
+    candidates = [
+        raw,
+        _title_case(raw),
+        raw.lower(),
+        raw.upper(),
+    ]
+    variants: list[str] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        text = candidate.strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        variants.append(text)
+    return variants
+
+
 def name_matches(query: str, name: Any) -> bool:
     tokens = normalize_text(query).split()
     if not tokens:

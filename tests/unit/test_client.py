@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from parkapi.client import (
+    ParkapiClient,
     extract_next_cursor,
     validate_site_detail,
     validate_site_list,
@@ -77,3 +78,31 @@ def test_configured_base_url_validation(monkeypatch):
     monkeypatch.setenv("PARKAPI_BASE_URL", "")
     with pytest.raises(UsageError):
         configured_base_url("PARKAPI_BASE_URL", "https://default.invalid")
+
+
+def test_fetch_name_matches_retries_case_variants():
+    sites = [
+        {"id": 402, "name": "Parkgarage Landesbibliothek"},
+    ]
+    calls: list[str] = []
+
+    def fake_get_site_list(params):
+        calls.append(params["name"])
+        items = [item for item in sites if params["name"] in item["name"]]
+        return {"items": items, "total_count": len(items)}
+
+    client = ParkapiClient(
+        base_url="https://example.invalid",
+        geo_base_url="https://example.invalid",
+    )
+    try:
+        client.get_site_list = fake_get_site_list  # type: ignore[method-assign]
+        assert [item["id"] for item in client.fetch_name_matches("LANDESBIBLIOTHEK")] == [
+            402
+        ]
+        assert [
+            item["id"] for item in client.fetch_name_matches("parkgarage landesbibliothek")
+        ] == [402]
+    finally:
+        client.close()
+    assert calls

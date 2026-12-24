@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from .errors import NetworkError, NotFoundError, SourceError, UsageError
-from .parsing import name_matches
+from .parsing import name_matches, name_query_variants
 
 USER_AGENT = "parkapi-cli/0.1 (+https://github.com/smlfg/parkapi-cli)"
 DEFAULT_BASE_URL = "https://api.mobidata-bw.de/park-api/api/public/v3"
@@ -377,14 +377,15 @@ class ParkapiClient:
                 break
         return items
 
-    def fetch_name_matches(
+    def _fetch_name_matches_query(
         self,
+        query: str,
         term: str,
         *,
         source_uid: str | None = None,
         max_pages: int = 100,
     ) -> list[dict[str, Any]]:
-        base_params: dict[str, Any] = {"name": term, "limit": PAGE_LIMIT}
+        base_params: dict[str, Any] = {"name": query, "limit": PAGE_LIMIT}
         if source_uid is not None:
             base_params["source_uid"] = source_uid
         params = dict(base_params)
@@ -417,6 +418,24 @@ class ParkapiClient:
             if page_items and new_items == 0:
                 break
         return items
+
+    def fetch_name_matches(
+        self,
+        term: str,
+        *,
+        source_uid: str | None = None,
+        max_pages: int = 100,
+    ) -> list[dict[str, Any]]:
+        for query in name_query_variants(term):
+            items = self._fetch_name_matches_query(
+                query,
+                term,
+                source_uid=source_uid,
+                max_pages=max_pages,
+            )
+            if items:
+                return items
+        return []
 
     def geocode(self, term: str) -> list[dict[str, Any]]:
         data = self._get_json(
