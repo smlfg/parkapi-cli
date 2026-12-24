@@ -341,7 +341,7 @@ class ParkapiClient:
     def collect_sites(
         self,
         base_params: dict[str, Any],
-        limit: int,
+        limit: int | None,
         predicate: Callable[[dict[str, Any]], bool] | None = None,
     ) -> list[dict[str, Any]]:
         params = dict(base_params)
@@ -362,7 +362,7 @@ class ParkapiClient:
                 new_items += 1
                 if predicate is None or predicate(item):
                     items.append(item)
-            if len(items) >= limit:
+            if limit is not None and len(items) >= limit:
                 break
             cursor = extract_next_cursor(data)
             if cursor is None or cursor in seen_cursors:
