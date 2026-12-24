@@ -114,3 +114,11 @@ def test_describe_threshold_transition_from_unset_to_false():
     current = dict(previous, below_threshold=False)
     changes = _describe_changes(previous, current)
     assert changes == ["Schwellenstatus: nicht gesetzt -> nein"]
+
+
+def test_emit_success_pipe_writes_only_json(capsys):
+    payload = {"befehl": "suche", "anzahl": 1, "items": [{"name": "Test"}]}
+    cli._emit_success(payload, ["Test", "1 frei / 2 Plätze"], False)
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == payload
+    assert captured.err == ""

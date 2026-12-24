@@ -206,15 +206,10 @@ def build_parser() -> _ArgumentParser:
 
 
 def _emit_success(payload: dict[str, Any], lines: list[str], json_flag: bool) -> None:
-    text = "\n".join(lines) + "\n"
-    if json_flag:
+    if json_flag or not sys.stdout.isatty():
         sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
         return
-    if sys.stdout.isatty():
-        sys.stdout.write(text)
-        return
-    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
-    sys.stderr.write(text)
+    sys.stdout.write("\n".join(lines) + "\n")
 
 
 def _emit_error(error: ParkapiError, json_flag: bool) -> None:
