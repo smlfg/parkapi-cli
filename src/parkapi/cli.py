@@ -274,10 +274,20 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 130
     except EOFError:
-        sys.stderr.write(
-            "Eingabe abgebrochen (EOF).\n"
-            "Nächster Schritt: Befehl erneut ausführen.\n"
-        )
+        payload = {
+            "error": {
+                "code": "abbruch",
+                "message": "Eingabe abgebrochen (EOF).",
+                "next_step": "Nächster Schritt: Befehl erneut ausführen.",
+            }
+        }
+        if json_flag:
+            sys.stderr.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        else:
+            sys.stderr.write(
+                "Eingabe abgebrochen (EOF).\n"
+                "Nächster Schritt: Befehl erneut ausführen.\n"
+            )
         return 1
     except BrokenPipeError:
         return 0
@@ -288,3 +298,19 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(code, int):
             return code
         return 2
+    except Exception as exc:  # pragma: no cover - letzte Schutzschicht ohne Traceback
+        payload = {
+            "error": {
+                "code": "quelle",
+                "message": f"Unerwarteter Fehler: {type(exc).__name__}: {exc}",
+                "next_step": "Nächster Schritt: `parkapi --help` prüfen und es erneut versuchen.",
+            }
+        }
+        if json_flag:
+            sys.stderr.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        else:
+            sys.stderr.write(
+                f"Fehler: {payload['error']['message']}\n"
+                f"{payload['error']['next_step']}\n"
+            )
+        return 1
