@@ -3,6 +3,7 @@
 - Datum: 24.12.2026
 - Version: `parkapi 0.1.0`
 - Commit geprüft: `5326717` (main, nicht gepusht)
+- Nachprüfung: 25.12.2026 nach Fixes `ca6f00e`, `7756f12`, `a31b14c`, `665f3c7` (live erneut ausgeführt)
 - Installation: frische `pipx install git+https://github.com/smlfg/parkapi-cli` nach `./scratch/pipx`, Aufruf ausschließlich über `PATH=$PWD/scratch/pipx/bin:$PATH` (nicht `scratch/venv`).
 - Protokoll: `scratch/qa/pipx-install.log`
 - Hinweis: `parkapi` ist read-only und hat keinen Login; es gibt daher keine Login- oder Formularschritte zu tippen. `--help`, `--version`, EOF und Fehlerpfade enden sauber ohne Traceback.
@@ -27,7 +28,7 @@
 | JSON vor Unterkommando | `parkapi --json suche/zeige/quellen` | genau ein JSON-Objekt | OK | alle `dict` mit passendem `befehl` |
 | JSON nach Unterkommando | `parkapi suche/zeige/quellen --json` | genau ein JSON-Objekt | OK | alle `dict` mit passendem `befehl` |
 | Pipe-JSON stdout | `parkapi quellen --limit 1 > scratch/qa/pipe.json` | valides JSON auf stdout | OK | `JSON OK`, `{"befehl":"quellen","anzahl":1,...}` |
-| Pipe-JSON stderr | `parkapi suche 48.7758,9.1829 --limit 1 2>scratch/qa/s_emit.err` | wie `--json`: keine Textausgabe auf stderr | FAIL | stderr enthält `Dorotheen-Quartier\n257 frei / 250 Plätze`, obwohl stdout JSON ist |
+| Pipe-JSON stderr | `parkapi suche 48.7758,9.1829 --limit 1 >scratch/qa/s6_pipe.out 2>scratch/qa/s6_pipe.err` | wie `--json`: keine Textausgabe auf stderr | OK (nach Fix 665f3c7) | stdout valides JSON (`befehl: suche`), stderr leer (0 Bytes) |
 | Ungültiger Filter `--zweck` | `parkapi suche 48.7758,9.1829 --zweck schiff --json` | Exit 2, JSON-Fehler, nächster Schritt | OK | `rc=2`, stdout leer, `code: usage`, `Werte auto, fahrrad, alle` |
 | Ungültiges `--typ` | `parkapi suche 48.7758,9.1829 --typ rakete --json` | Exit 2, erlaubte Werte | OK | `rc=2`, `Werte parkhaus, tiefgarage, parkplatz, alle` |
 | Ungültiger `--radius` | `parkapi suche 48.7758,9.1829 --radius -5` | Exit 2, nächster Schritt | OK | `rc=2`, `ganze Zahl >= 1`, `Nächster Schritt: ...` |
@@ -65,29 +66,26 @@
 | Zeige mehrdeutiger Name | `script -qec "parkapi zeige Landesbibliothek" scratch/qa/ambig_tty.log` | Liste mit IDs, Exit 2, nächster Schritt | OK | `1. ... ID 391`, `2. ... ID 402`, `3. ... ID 41798`, `__EXIT=2` |
 | Zeige unbekannte ID | `parkapi zeige 999999999 --json` | Exit 1, nächster Schritt | OK | `code: nicht_gefunden`, `HTTP 404` |
 | Zeige unbekannter Name | `parkapi zeige Atlantisxyz --json` | Exit 1, nächster Schritt | OK | `code: nicht_gefunden`, `Nächster Schritt: parkapi suche ...` |
-| Zeige Groß-/Kleinschreibung | `parkapi zeige "parkgarage landesbibliothek" --json` und `parkapi zeige "LANDESBIBLIOTHEK" --json` | Namensauflösung unabhängig von Groß-/Kleinschreibung | FAIL | beide `rc=1`, `nicht_gefunden`; `"Parkgarage Landesbibliothek"` mit Original-Schreibweise `rc=0` |
-| Suche Name klein geschrieben | `parkapi suche "parkgarage landesbibliothek" --json` | Treffer ID 402 | FAIL | `rc=1`, `Kein Ort oder Parkplatz ... gefunden` |
-| Umlaut-Transliteration | `parkapi zeige "Buelow Carre" --json` | findet `Bülow Carre` (ID 41787) | FAIL | `rc=1`, `nicht_gefunden`; `parkapi zeige "Bülow" --json` -> `rc=0` |
+| Zeige Groß-/Kleinschreibung | `parkapi zeige "parkgarage landesbibliothek" --json` und `parkapi zeige "LANDESBIBLIOTHEK" --json` | Namensauflösung unabhängig von Groß-/Kleinschreibung | OK (nach Fix ca6f00e) | `parkgarage landesbibliothek`: `rc=0`, ID 402; `LANDESBIBLIOTHEK`: `rc=2`, `mehrdeutig` mit 3 Kandidaten (ID 391, 402, 41798), kein `nicht_gefunden` |
+| Suche Name klein geschrieben | `parkapi suche "parkgarage landesbibliothek" --json` | Treffer ID 402 | OK (nach Fix ca6f00e) | `rc=0`, `anzahl: 1`, Treffer ID 402 `Parkgarage Landesbibliothek` |
+| Umlaut-Transliteration | `parkapi zeige "Buelow Carre" --json` | findet `Bülow Carre` (ID 41787) | OK (nach Fix 7756f12) | `rc=0`, ID 41787 `Bülow Carre` |
 | Watch Zustandsrechte | `parkapi watch 402` mit neuem `PARKAPI_STATE_DIR` | Verzeichnis 0700, Datei 0600 | OK | `700 scratch/qa/wdir`, `600 scratch/qa/wdir/watch.json` |
 | Watch Initialisierung | `parkapi watch 402 --state ... --reset --json` | `changed:false`, Zustand gespeichert | OK | `False`, Signatur ohne Zeitstempel |
 | Watch stabile Signatur | zweimal `parkapi watch 402 --state ... --json` | keine Änderung trotz neuer Server-Zeitstempel | OK | `changed False/False`, Signatur nur `id`, `opening_status`, `has_realtime_data`, `realtime_free_capacity`, `below_threshold` |
 | Watch Schwelle unterschritten | `parkapi watch 402 --state ... --unter 500 --json` | `below_threshold:true`, Hinweis | OK | `Schwelle unterschritten: 184 < 500`, `below_threshold: true` |
-| Watch Schwellenwechsel Anzeige | init ohne `--unter`, dann `watch 402 --unter 50` (184 frei) | verständliche Änderung (z. B. `nicht gesetzt -> nein`) | FAIL | `Änderung ... Schwellenstatus: nein -> nein` |
+| Watch Schwellenwechsel Anzeige | init ohne `--unter`, dann `watch 402 --unter 50` (184 frei) | verständliche Änderung (z. B. `nicht gesetzt -> nein`) | OK (nach Fix a31b14c) | `Änderung ... Schwellenstatus: nicht gesetzt -> nein` |
 | Watch kaputte Zustandsdatei | `parkapi watch 402 --state scratch/qa/badstate.json --json` | Exit 1, Hinweis `--reset` | OK | `rc=1`, `code: quelle`, `Nächster Schritt: --reset ...` |
 | Watch `--reset` bei kaputter Datei | `parkapi watch 402 --state scratch/qa/badstate2.json --reset --json` | Exit 0, neu initialisiert | OK | `rc=0`, `changed:false` |
 | Watch unbekannter Standort | `parkapi watch 999999999 --state ... --json` | Exit 1, nächster Schritt | OK | `rc=1`, `nicht_gefunden`, `HTTP 404` |
-| Bestehende Testsuite | `scratch/venv/bin/pytest -q` | alle Tests grün | OK | `104 passed in 80.52s` |
+| Bestehende Testsuite | `scratch/venv/bin/pytest -q` | alle Tests grün | OK | `108 passed in 170.06s` |
 
 ## Zählung
 
 - Prüfungen gesamt: 66
-- OK: 61
-- FAIL: 5 (4 Fehlerklassen; Groß-/Kleinschreibung betrifft `zeige` und `suche`)
-- Offene FAILs: 5
+- OK: 66
+- FAIL: 0
+- Offene FAILs: 0
 
 ## Offene FAILs
 
-1. **Groß-/Kleinschreibung bei Namensauflösung**: `parkapi zeige "parkgarage landesbibliothek"`, `parkapi zeige "LANDESBIBLIOTHEK"` und `parkapi suche "parkgarage landesbibliothek"` finden den Standort ID 402 nicht (Exit 1), obwohl die Original-Schreibweise funktioniert. Ursache: Der Name wird roh an `GET /parking-sites?name=` gesendet; die clientseitige Normalisierung greift erst nach der Serverantwort, die live case-sensitiv filtert. Beleg: `scratch/qa/fails.out`.
-2. **Umlaut-Transliteration bei Namensauflösung**: `parkapi zeige "Buelow Carre"` liefert Exit 1, obwohl `Bülow Carre` (ID 41787) existiert und `normalize_text` `ü -> ue` vorsieht. Beleg: `scratch/qa/fails.out`.
-3. **Watch-Schwellenanzeige**: Wird nach einem Lauf ohne `--unter` die Schwelle `--unter 50` ergänzt und nicht unterschritten (184 frei), meldet Watch `Schwellenstatus: nein -> nein` statt des tatsächlichen Übergangs von „nicht gesetzt“ auf „nein“. Beleg: `scratch/qa/fails.out`, `scratch/qa/w_repro_tty.log`.
-4. **Text auf stderr bei automatischer JSON-Ausgabe**: Bei Pipe (stdout kein TTY) schreibt erfolgreiches `parkapi` zwar JSON auf stdout, legt aber zusätzlich die komplette Textausgabe auf stderr (z. B. `parkapi suche ... 2>err`). Das weicht von „wie `--json`“ ab und kann Agenten/Pipelines mit stderr-als-Fehler stören. Beleg: `scratch/qa/s_emit.out`, `scratch/qa/s_emit.err`.
+Keine. Alle Befunde wurden behoben und live erneut geprüft (Belege `scratch/qa/s6_*`).
