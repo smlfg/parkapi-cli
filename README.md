@@ -130,6 +130,16 @@ Daten stammen aus der offenen ParkAPI v3 und können unvollständig oder
 verzögert sein. Bitte die Nutzungsbedingungen der Datenquellen und von
 Nominatim beachten.
 
+## Verifikation
+
+Offline-Gate (pytest unit/acceptance/harness, pii_guard), JSON-Verdict auf stdout:
+
+```bash
+python3 scripts/verify_gate.py
+```
+
+Git-Hook aktivieren: `git config core.hooksPath .githooks`
+
 ## Lizenz
 
 MIT, Copyright smlfg. Siehe [`LICENSE`](LICENSE).

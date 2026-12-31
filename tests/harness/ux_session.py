@@ -695,8 +695,13 @@ def install_fresh(repo_dir, venv_dir, tool: str | None = None) -> Path:
     elif venv.exists():
         shutil.rmtree(venv)
     venv.parent.mkdir(parents=True, exist_ok=True)
+    venv_cmd = [sys.executable, "-m", "venv"]
+    # Offline gate: inherit the runner's setuptools so pip does not need PyPI.
+    if os.environ.get("VERIFY_GATE_OFFLINE") == "1":
+        venv_cmd.append("--system-site-packages")
+    venv_cmd.append(str(venv))
     create = subprocess.run(
-        [sys.executable, "-m", "venv", str(venv)],
+        venv_cmd,
         capture_output=True,
         text=True,
     )
@@ -705,8 +710,12 @@ def install_fresh(repo_dir, venv_dir, tool: str | None = None) -> Path:
     pip = venv / "bin" / "pip"
     env = dict(os.environ)
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+    pip_cmd = [str(pip), "install", "-q"]
+    if os.environ.get("VERIFY_GATE_OFFLINE") == "1":
+        pip_cmd.extend(["--no-build-isolation", "--no-index"])
+    pip_cmd.append(str(repo))
     install = subprocess.run(
-        [str(pip), "install", "-q", str(repo)],
+        pip_cmd,
         capture_output=True,
         text=True,
         env=env,
